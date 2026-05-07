@@ -4,7 +4,8 @@ import com.example.studentmanangement.entity.Teacher;
 import com.example.studentmanangement.entity.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface TeacherRepository extends JpaRepository<Teacher, Integer> {
+import java.util.Optional;
 
-    Teacher findByUser(User user);
+public interface TeacherRepository extends JpaRepository<Teacher, Integer> {
+    Optional<Teacher> findByUserId(int userId); // ✅ add this
 }
