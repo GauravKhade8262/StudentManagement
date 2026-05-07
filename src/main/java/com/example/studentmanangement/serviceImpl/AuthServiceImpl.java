@@ -1,5 +1,6 @@
 package com.example.studentmanangement.serviceImpl;
 
+import com.example.studentmanangement.config.JwtUtil;
 import com.example.studentmanangement.dto.AuthResponseDto;
 import com.example.studentmanangement.dto.LoginRequestDto;
 import com.example.studentmanangement.dto.SignupRequestDto;
@@ -7,6 +8,7 @@ import com.example.studentmanangement.entity.User;
 import com.example.studentmanangement.enums.Status;
 import com.example.studentmanangement.repository.UserRepository;
 import com.example.studentmanangement.service.AuthService;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.UUID;
@@ -15,40 +17,40 @@ import java.util.UUID;
 public class AuthServiceImpl implements AuthService {
 
     private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtUtil jwtUtil;
 
-    public AuthServiceImpl(UserRepository userRepository) {
+    public AuthServiceImpl(UserRepository userRepository,
+                           PasswordEncoder passwordEncoder,
+                           JwtUtil jwtUtil) {
         this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtUtil = jwtUtil;
     }
 
     @Override
     public void signup(SignupRequestDto dto) {
-
         User user = new User();
         user.setName(dto.getName());
         user.setEmail(dto.getEmail());
-        user.setPassword(dto.getPassword());
+        user.setPassword(passwordEncoder.encode(dto.getPassword())); // ✅ BCrypt hash
         user.setRole(dto.getRole());
         user.setStatus(Status.INACTIVE);
+        user.setVerificationToken(UUID.randomUUID().toString());
 
-        String token = UUID.randomUUID().toString();
-        user.setVerificationToken(token);
-
-        userRepository.save(user);
-
-        // send email (optional)
+        userRepository.save(user); // ✅ actually saves to DB
     }
 
     @Override
     public AuthResponseDto login(LoginRequestDto dto) {
-
         User user = userRepository.findByEmail(dto.getEmail())
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        if (!user.getPassword().equals(dto.getPassword())) {
+        if (!passwordEncoder.matches(dto.getPassword(), user.getPassword())) {
             throw new RuntimeException("Invalid credentials");
         }
 
-        String token = "JWT_TOKEN_GENERATED_HERE"; // (use JWT later)
+        String token = jwtUtil.generateToken(user.getEmail(), user.getRole().name());
 
         AuthResponseDto response = new AuthResponseDto();
         response.setToken(token);
@@ -60,18 +62,13 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public String verifyUser(String token) {
-
-        User user = userRepository.findByVerificationToken(token);
-
-        if (user == null) {
-            throw new RuntimeException("Invalid token");
-        }
+        User user = userRepository.findByVerificationToken(token)
+                .orElseThrow(() -> new RuntimeException("Invalid token"));
 
         user.setStatus(Status.ACTIVE);
         user.setVerificationToken(null);
-
         userRepository.save(user);
 
-        return "Account verified";
+        return "User verified successfully";
     }
 }

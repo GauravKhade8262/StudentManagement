@@ -1,5 +1,6 @@
 package com.example.studentmanangement.serviceImpl;
 
+import com.example.studentmanangement.config.AuthUtil;
 import com.example.studentmanangement.dto.StudentProfileDto;
 import com.example.studentmanangement.entity.Course;
 import com.example.studentmanangement.entity.Student;
@@ -15,36 +16,52 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Service
-@RequiredArgsConstructor
 public class StudentServiceImpl implements StudentService {
 
-    private final UserRepository userRepository;
     private final StudentRepository studentRepository;
+    private final UserRepository userRepository;
     private final CourseRepository courseRepository;
+    private final AuthUtil authUtil; // ✅ inject
 
-    // 🧾 CREATE PROFILE
+    public StudentServiceImpl(StudentRepository studentRepository,
+                              UserRepository userRepository,
+                              CourseRepository courseRepository,
+                              AuthUtil authUtil) {
+        this.studentRepository = studentRepository;
+        this.userRepository = userRepository;
+        this.courseRepository = courseRepository;
+        this.authUtil = authUtil;
+    }
+
+    // ✅ fixed — gets logged-in user from JWT
+    private Student getLoggedInStudent() {
+        User user = authUtil.getLoggedInUser();
+        return studentRepository.findByUserId(user.getId())
+                .orElseThrow(() -> new RuntimeException("No student found. Please create profile first."));
+    }
+
     @Override
     public void createProfile(StudentProfileDto dto) {
-
-        List<User> users = userRepository.findAll();
-
-        if (users.isEmpty()) {
-            throw new RuntimeException("Please signup first");
-        }
-
-        User user = users.get(0);
-
-        // ❗ prevent duplicate profile
-        boolean exists = studentRepository.findAll().stream()
-                .anyMatch(s -> s.getUser().getId() == user.getId());
-
-        if (exists) {
-            throw new RuntimeException("Profile already exists");
-        }
+        User user = authUtil.getLoggedInUser(); // ✅ fixed — links to correct user
 
         Student student = new Student();
+        student.setFirstName(dto.getFirstName());
+        student.setLastName(dto.getLastName());
+        student.setPhoneNumber(dto.getPhoneNumber());
+        student.setAddress(dto.getAddress());
+        student.setEducation(dto.getEducation());
+        student.setAge(dto.getAge());
+        student.setGender(dto.getGender());
+        student.setAadhaarNumber(dto.getAadhaarNumber());
+        student.setDateOfBirth(dto.getDateOfBirth());
+        student.setUser(user); // ✅ correct user
 
-        student.setUser(user);
+        studentRepository.save(student);
+    }
+
+    @Override
+    public void updateProfile(StudentProfileDto dto) {
+        Student student = getLoggedInStudent(); // ✅ correct student
 
         student.setFirstName(dto.getFirstName());
         student.setLastName(dto.getLastName());
@@ -53,64 +70,24 @@ public class StudentServiceImpl implements StudentService {
         student.setEducation(dto.getEducation());
         student.setAge(dto.getAge());
         student.setGender(dto.getGender());
-        student.setDateOfBirth(dto.getDateOfBirth());
         student.setAadhaarNumber(dto.getAadhaarNumber());
 
         studentRepository.save(student);
     }
 
-    // 📚 SELECT COURSE
+    @Override
+    public Object getMyProfile() {
+        return getLoggedInStudent(); // ✅ correct student
+    }
+
     @Override
     public void selectCourse(int courseId) {
-
-        Student student = getLoggedInStudent();
+        Student student = getLoggedInStudent(); // ✅ correct student
 
         Course course = courseRepository.findById(courseId)
                 .orElseThrow(() -> new RuntimeException("Course not found"));
 
-        if (student.getCourses() == null) {
-            student.setCourses(new ArrayList<>());
-        }
-
-        // ❗ prevent duplicate course
-        if (student.getCourses().contains(course)) {
-            throw new RuntimeException("Course already selected");
-        }
-
         student.getCourses().add(course);
-
         studentRepository.save(student);
-    }
-
-    // 👤 GET PROFILE
-    @Override
-    public Object getMyProfile() {
-        return getLoggedInStudent();
-    }
-
-    // ✏️ UPDATE PROFILE
-    @Override
-    public void updateProfile(StudentProfileDto dto) {
-
-        Student student = getLoggedInStudent();
-
-        student.setFirstName(dto.getFirstName());
-        student.setLastName(dto.getLastName());
-        student.setPhoneNumber(dto.getPhoneNumber());
-        student.setAddress(dto.getAddress());
-
-        studentRepository.save(student);
-    }
-
-    // 🔐 TEMP LOGIN USER (IMPORTANT NOTE BELOW)
-    private Student getLoggedInStudent() {
-
-        List<Student> students = studentRepository.findAll();
-
-        if (students.isEmpty()) {
-            throw new RuntimeException("No student found. Please create profile first.");
-        }
-
-        return students.get(0);
     }
 }
